@@ -79,8 +79,9 @@ if ($LASTEXITCODE -ne 0) { throw "FFmpeg no pudo convertir el audio." }
 
 # ---------- 5. Transcribir en la GPU ----------
 Write-Host "Transcribiendo con large-v3 en la GPU (busca 'ggml_vulkan: Found ... AMD Radeon' abajo)..." -ForegroundColor Cyan
-& $cli.FullName -m $modelo -f $wav -l es -bs 5 -bo 5 -pp `
-  -otxt -osrt -ovtt -oj -of (Join-Path $out $nombre)
+# Solo .txt, sin tiempos; el texto no se muestra en consola (solo el progreso)
+& $cli.FullName -m $modelo -f $wav -l es -bs 5 -bo 5 -pp -nt `
+  -otxt -of (Join-Path $out $nombre) | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Fallo la transcripcion (ver error arriba)." }
 Remove-Item $wav
-Write-Host "Listo: $out" -ForegroundColor Green
+Write-Host "Listo: $(Join-Path $out "$nombre.txt")" -ForegroundColor Green
