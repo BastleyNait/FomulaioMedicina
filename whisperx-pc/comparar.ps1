@@ -3,6 +3,12 @@
 # Resultado: <carpeta>\comparacion\<audio>_tinyasr.txt, <audio>_whisper.txt y resumen.txt (tiempos)
 param([Parameter(Mandatory=$true)][string]$Carpeta)
 $ErrorActionPreference = "Stop"
+# Ejecuta un programa externo sin que PowerShell 5 trate su salida de progreso (stderr) como error
+function Ejecutar([string]$exe, [string[]]$argumentos) {
+  $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+  & $exe @argumentos 2>&1 | Out-Null
+  $code = $LASTEXITCODE; $ErrorActionPreference = $prev; return $code
+}
 $ProgressPreference = "SilentlyContinue"
 
 # ---------- 1. Whisper (whisper.cpp + Vulkan): reutiliza la instalacion de transcribir-amd.ps1 ----------
@@ -52,11 +58,11 @@ foreach ($a in $audios) {
   $dur = (Get-Item $wav).Length / 32000 / 60
 
   Write-Host "  tinyasr..." -ForegroundColor Yellow
-  $t = Measure-Command { & $tcli "$tbase\en-es-it-pt.tzf" "$tbase\silero_vad.onnx" "$tbase\tinypar.tpar" $f32 (Join-Path $res "${n}_tinyasr.txt") es 2>&1 | Out-Null }
+  $t = Measure-Command { $null = Ejecutar $tcli @("$tbase\en-es-it-pt.tzf", "$tbase\silero_vad.onnx", "$tbase\tinypar.tpar", $f32, (Join-Path $res "${n}_tinyasr.txt"), "es") }
   Write-Host ("  tinyasr: {0:N0} s" -f $t.TotalSeconds)
 
   Write-Host "  whisper large-v3 (GPU)..." -ForegroundColor Yellow
-  $w = Measure-Command { & $wcli -m $wmodel -f $wav -l es -bs 5 -bo 5 -mc 0 -nt -otxt -of (Join-Path $res "${n}_whisper") 2>&1 | Out-Null }
+  $w = Measure-Command { $null = Ejecutar $wcli @("-m", $wmodel, "-f", $wav, "-l", "es", "-bs", "5", "-bo", "5", "-mc", "0", "-nt", "-otxt", "-of", (Join-Path $res "${n}_whisper")) }
   Write-Host ("  whisper: {0:N0} s" -f $w.TotalSeconds)
 
   $resumen += ("{0}`t{1:N1}`t{2:N0}`t{3:N0}" -f $a.Name, $dur, $t.TotalSeconds, $w.TotalSeconds)

@@ -3,6 +3,12 @@
 # Resultado: <carpeta>\transcripciones\<audio>.txt
 param([Parameter(Mandatory=$true)][string]$Ruta)
 $ErrorActionPreference = "Stop"
+# Ejecuta un programa externo sin que PowerShell 5 trate su salida de progreso (stderr) como error
+function Ejecutar([string]$exe, [string[]]$argumentos) {
+  $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+  & $exe @argumentos 2>&1 | Out-Null
+  $code = $LASTEXITCODE; $ErrorActionPreference = $prev; return $code
+}
 $ProgressPreference = "SilentlyContinue"
 
 # ---------- FFmpeg ----------
@@ -52,8 +58,8 @@ foreach ($a in $audios) {
   ffmpeg -y -loglevel error -i $a.FullName -f f32le -ar 16000 -ac 1 $f32
   if ($LASTEXITCODE -ne 0) { Write-Host "no se pudo leer, se salta" -ForegroundColor Red; continue }
   $txt = Join-Path $res ($a.BaseName + ".txt")
-  $t = Measure-Command { & $tcli "$tbase\en-es-it-pt.tzf" "$tbase\silero_vad.onnx" "$tbase\tinypar.tpar" $f32 $txt es 2>&1 | Out-Null }
-  if ($LASTEXITCODE -ne 0) { Write-Host "fallo" -ForegroundColor Red; continue }
+  $t = Measure-Command { $script:rc = Ejecutar $tcli @("$tbase\en-es-it-pt.tzf", "$tbase\silero_vad.onnx", "$tbase\tinypar.tpar", $f32, $txt, "es") }
+  if ($script:rc -ne 0) { Write-Host "fallo (codigo $($script:rc))" -ForegroundColor Red; continue }
   Write-Host ("ok ({0:N0} s)" -f $t.TotalSeconds) -ForegroundColor Green
 }
 Remove-Item -Force $f32 -ErrorAction SilentlyContinue
