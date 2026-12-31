@@ -1,6 +1,8 @@
 # Transcripcion con GPU AMD (Vulkan) usando whisper.cpp + modelo large-v3 (precision completa FP16)
 # Uso: powershell -ExecutionPolicy Bypass -File transcribir-amd.ps1 "C:\ruta\audio.m4a"
-param([Parameter(Mandatory=$true)][string]$Audio)
+#      powershell -ExecutionPolicy Bypass -File transcribir-amd.ps1 -SoloInstalar
+param([string]$Audio, [switch]$SoloInstalar)
+if (-not $Audio -and -not $SoloInstalar) { throw "Indica el audio: transcribir-amd.ps1 C:\ruta\audio.m4a" }
 $ErrorActionPreference = "Stop"
 $base   = "$HOME\whisper-amd"
 $modelo = "$base\ggml-large-v3.bin"
@@ -67,6 +69,8 @@ if (-not (Test-Path $modelo)) {
   $ProgressPreference = "Continue"
 }
 
+if ($SoloInstalar) { Write-Host "whisper.cpp listo." -ForegroundColor Green; return }
+
 # ---------- 4. Convertir audio a WAV 16 kHz mono ----------
 $audioAbs = (Resolve-Path $Audio).Path
 $nombre = [IO.Path]::GetFileNameWithoutExtension($audioAbs)
@@ -80,7 +84,8 @@ if ($LASTEXITCODE -ne 0) { throw "FFmpeg no pudo convertir el audio." }
 # ---------- 5. Transcribir en la GPU ----------
 Write-Host "Transcribiendo con large-v3 en la GPU (busca 'ggml_vulkan: Found ... AMD Radeon' abajo)..." -ForegroundColor Cyan
 # Solo .txt, sin tiempos; el texto no se muestra en consola (solo el progreso)
-& $cli.FullName -m $modelo -f $wav -l es -bs 5 -bo 5 -pp -nt `
+# -mc 0: no reutiliza el texto anterior como contexto (evita que Whisper entre en bucles repitiendo frases)
+& $cli.FullName -m $modelo -f $wav -l es -bs 5 -bo 5 -mc 0 -pp -nt `
   -otxt -of (Join-Path $out $nombre) | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Fallo la transcripcion (ver error arriba)." }
 Remove-Item $wav
